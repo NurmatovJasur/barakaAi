@@ -81,6 +81,16 @@ export class AuthService {
     return { token: issueToken(user.id, user.telegramId), user: this.toDto(user) };
   }
 
+  /** Changes the delivery district used for zone checks and the optimizer. */
+  async updateDistrict(userId: string, district: string): Promise<UserDto> {
+    await this.db.business.upsert({
+      where: { userId },
+      create: { userId, name: 'Мой бизнес', district },
+      update: { district },
+    });
+    return this.me(userId);
+  }
+
   async me(userId: string): Promise<UserDto> {
     const user = await this.db.user.findUnique({ where: { id: userId }, include: userInclude });
     if (!user) throw unauthorized('Пользователь не найден');

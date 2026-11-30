@@ -12,6 +12,7 @@ test.describe('Catalog', () => {
 
   test('searches by Russian name', async ({ page }) => {
     await catalog.search.fill('карт');
+    await catalog.search.press('Enter');
     await expect(catalog.productLinks).toHaveCount(1);
     await expect(catalog.productLinks.first()).toContainText('Картофель');
     await expect(page).toHaveURL(/q=%D0%BA%D0%B0%D1%80%D1%82|q=карт/);
@@ -19,6 +20,7 @@ test.describe('Catalog', () => {
 
   test('shows an empty state for unknown products', async ({ page }) => {
     await catalog.search.fill('xyznonexistent');
+    await catalog.search.press('Enter');
     await expect(page.getByText('Ничего не найдено')).toBeVisible();
   });
 
@@ -32,9 +34,13 @@ test.describe('Catalog', () => {
     await catalog.sort.selectOption('price_asc');
     await expect(page).toHaveURL(/sort=price_asc/);
     await expect(catalog.productLinks.first()).not.toContainText('Сливочное масло');
-    const prices = await catalog.minPrices();
-    expect(prices.length).toBeGreaterThan(5);
-    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+    // wait until the re-sorted list replaces the previous one
+    await expect
+      .poll(async () => {
+        const prices = await catalog.minPrices();
+        return prices.length > 5 && prices.every((v, i) => i === 0 || prices[i - 1] <= v);
+      })
+      .toBe(true);
   });
 
   test('paginates', async ({ page }) => {
@@ -46,11 +52,11 @@ test.describe('Catalog', () => {
 
   test('product page shows offers with units and freshness', async ({ page }) => {
     await catalog.find('Сахар');
-    await catalog.productLinks.first().click();
+    await catalog.card('Сахар').getByRole('link', { name: 'Сахар', exact: true }).last().click();
     await expect(page.getByRole('heading', { name: 'Сахар' })).toBeVisible();
     await expect(page.getByText('Предложения поставщиков')).toBeVisible();
     // Every price is shown with its unit
-    await expect(page.getByText(/\d UZS\/кг/).first()).toBeVisible();
+    await expect(page.getByText(/\d сум\/кг/).first()).toBeVisible();
     // Expired demo offer is flagged
     await expect(page.getByText('Истекло')).toBeVisible();
     await expect(page.getByRole('tab', { name: '90 дней' })).toBeVisible();

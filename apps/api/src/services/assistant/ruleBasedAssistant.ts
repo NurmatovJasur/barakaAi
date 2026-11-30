@@ -15,18 +15,34 @@ import { offerInclude } from '../../repositories/offer.repository';
 import type { OptimizerService } from '../optimizer.service';
 import type { PriceIntelligenceService } from '../priceIntelligence.service';
 import { computeTrustScore } from '../trustScore.service';
+import { ForecastService } from '../../modules/forecast/forecast.service';
 import type { AssistantContext, ProcurementAssistantService } from './assistant.types';
 
 const uzs = (v: string | number) =>
-  `${Math.round(Number(v)).toLocaleString('ru-RU').replace(/\s/g, ' ')} UZS`;
+  `${Math.round(Number(v)).toLocaleString('ru-RU').replace(/\s/g, ' ')} сум`;
 
-type Intent = 'cheapest' | 'best_supplier' | 'why_supplier' | 'reduce_cost' | 'price_up' | 'split' | 'help';
+type Intent =
+  | 'cheapest'
+  | 'best_supplier'
+  | 'why_supplier'
+  | 'reduce_cost'
+  | 'price_up'
+  | 'split'
+  | 'basket_plan'
+  | 'offers_check'
+  | 'demand'
+  | 'group_buy'
+  | 'help';
 
 const PATTERNS: [Intent, RegExp][] = [
   ['why_supplier', /почему.*(выбрал|выбран|поставщик|supplier)|why.*(supplier|chose)/i],
+  ['group_buy', /совместн|групп|объедин/i],
+  ['demand', /больш(ем|е) количеств|спрос|понадоб|потребу/i],
+  ['basket_plan', /мою корзин|выгоднее закуп|как закупить|оптимизир.*корзин|план закупк/i],
+  ['offers_check', /стоит проверить|какие предложени|что проверить/i],
   ['split', /раздел|split|несколько поставщик|сколько поставщик/i],
-  ['reduce_cost', /уменьш|снизи|сэконом|дешевле.*закуп|reduce|lower.*cost|сократ/i],
-  ['price_up', /подорож|вырос|рост цен|выросл|повыш|increase|went up/i],
+  ['reduce_cost', /уменьш|снизи|сэконом|дешевле.*закуп|reduce|lower.*cost|сократ|доставк/i],
+  ['price_up', /подорож|вырос|рост цен|выросл|повыш|дороже обычного|дороже|increase|went up/i],
   ['best_supplier', /лучш.*поставщик|какой поставщик|надёжн|надежн|best supplier|reliable/i],
   ['cheapest', /дешев|дешёв|где купить|cheap|lowest price|минимальн.*цен/i],
 ];
@@ -69,6 +85,14 @@ export class RuleBasedAssistant implements ProcurementAssistantService {
         return this.priceUp();
       case 'split':
         return this.split(ctx);
+      case 'demand':
+        return this.demand(ctx);
+      case 'group_buy':
+        return this.groupBuy(ctx);
+      case 'basket_plan':
+        return this.basketPlan(ctx);
+      case 'offers_check':
+        return this.offersCheck();
       default:
         return this.help();
     }
@@ -282,11 +306,100 @@ export class RuleBasedAssistant implements ProcurementAssistantService {
     );
   }
 
+  private async basketPlan(ctx: AssistantContext) {
+    const run = await this.run(ctx);
+    if (!run) return this.noRun('basket_plan');
+    const rec = run.scenarios.find((s) => s.kind === run.recommended);
+    if (!rec) {
+      return this.base('basket_plan', 'Для последней корзины нет допустимого плана: уменьшите количества или уберите недоступные товары.', {
+        dataSufficient: false,
+        links: [{ label: 'Открыть корзину', to: '/basket' }],
+      });
+    }
+    const parts = rec.suppliers.map((g) => `${g.supplierName}: ${g.allocations.map((a) => a.productName).join(', ')}`);
+    return this.base(
+      'basket_plan',
+      `Выгоднее всего купить у ${rec.supplierCount === 1 ? 'одного поставщика' : `${rec.supplierCount} поставщиков`} за ${uzs(rec.totalCost!)} с доставкой.` +
+        (rec.savings && Number(rec.savings) > 0 ? ` Это на ${uzs(rec.savings)} дешевле, чем всё у одного поставщика.` : '') +
+        `\n• ${parts.join('\n• ')}`,
+      { facts: run.scenarios.filter((s) => s.feasible).map((s) => ({ label: s.title, value: uzs(s.totalCost!) })), links: [{ label: 'Открыть расчёт', to: `/optimizer/${run.id}` }] },
+    );
+  }
+
+  private async demand(ctx: AssistantContext) {
+    const { items, isDemo } = await new ForecastService().list(ctx.userId);
+    const rising = items.filter((i) => i.forecast7d != null && (i.shortageRisk === 'high' || i.shortageRisk === 'medium'));
+    if (items.length === 0) {
+      return this.base('demand', 'Недостаточно данных: нет истории закупок для прогноза.', { dataSufficient: false, links: [{ label: 'Прогноз спроса', to: '/forecast' }] });
+    }
+    if (rising.length === 0) {
+      return this.base('demand', 'По истории закупок рост спроса не виден ни по одному товару.' + (isDemo ? ' Это DEMO FORECAST по демо-закупкам.' : ''), {
+        links: [{ label: 'Прогноз спроса', to: '/forecast' }],
+      });
+    }
+    return this.base(
+      'demand',
+      `Спрос может вырасти на: ${rising.slice(0, 3).map((i) => i.productName).join(', ')}. Проверьте остатки и рассмотрите увеличение следующей закупки. ` +
+        'Прогноз — простая статистическая модель по вашим закупкам, не прогноз рынка.' +
+        (isDemo ? ' DEMO FORECAST: построен по демо-закупкам.' : ''),
+      {
+        facts: rising.slice(0, 5).map((i) => ({ label: i.productName, value: `≈ ${Math.round(i.forecast7d!)} ${UNIT_LABELS[i.unit]} за 7 дней` })),
+        links: [{ label: 'Прогноз спроса', to: '/forecast' }],
+      },
+    );
+  }
+
+  private async groupBuy(ctx: AssistantContext) {
+    const open = await this.db.groupBuy.findMany({
+      where: { deadline: { gt: new Date() } },
+      include: { product: { select: { id: true, name: true } }, participants: { select: { quantity: true, userId: true } } },
+      orderBy: { deadline: 'asc' },
+    });
+    if (open.length === 0) return this.base('group_buy', 'Сейчас нет открытых совместных закупок.', { dataSufficient: false });
+    const basket = await this.db.basketItem.findMany({ where: { basket: { userId: ctx.userId } }, select: { productId: true } });
+    const mine = new Set(basket.map((b) => b.productId));
+    const rows = open.map((g) => {
+      const collected = g.participants.reduce((a, p) => a + Number(p.quantity), 0);
+      const saving = Math.round((1 - Number(g.wholesalePrice) / Number(g.regularPrice)) * 100);
+      return { g, collected, saving, relevant: mine.has(g.productId) };
+    });
+    const best = rows.find((r) => r.relevant) ?? rows.sort((a, b) => b.saving - a.saving)[0];
+    return this.base(
+      'group_buy',
+      `${best.relevant ? 'Да, есть закупка по товару из вашей корзины' : 'Выгоднее всего сейчас'}: «${productLabel(best.g.product.name)}» — ` +
+        `оптовая цена ${uzs(best.g.wholesalePrice.toString())} вместо ${uzs(best.g.regularPrice.toString())} (−${best.saving}%), ` +
+        `собрано ${Math.round(best.collected)} из ${Number(best.g.targetQuantity)} ${UNIT_LABELS[best.g.unit]}. ` +
+        'Участие — предварительная заявка без оплаты; условия демонстрационные.',
+      {
+        facts: rows.map((r) => ({ label: productLabel(r.g.product.name), value: `−${r.saving}% · ${Math.round((r.collected / Number(r.g.targetQuantity)) * 100)}% собрано` })),
+        links: [{ label: 'Совместные закупки', to: `/group-buying/${best.g.id}` }],
+      },
+    );
+  }
+
+  private async offersCheck() {
+    const drops = (await this.prices.periodChanges(7)).filter((c) => c.changePercent <= -3).sort((a, b) => a.changePercent - b.changePercent);
+    if (drops.length === 0) {
+      return this.base('offers_check', 'За неделю заметного снижения цен (на 3% и больше) не было.');
+    }
+    return this.base(
+      'offers_check',
+      `За 7 дней подешевели ${drops.length} предложений — их стоит проверить: ${drops
+        .slice(0, 3)
+        .map((c) => `${c.productName} у ${c.supplierName} (${c.changePercent}%)`)
+        .join(', ')}. Данные демонстрационные.`,
+      {
+        facts: drops.slice(0, 6).map((c) => ({ label: `${c.productName} — ${c.supplierName}`, value: `${uzs(c.from.toString())} → ${uzs(c.to.toString())}` })),
+        links: [{ label: 'Уведомления о ценах', to: '/alerts' }],
+      },
+    );
+  }
+
   private help() {
     return this.base(
       'help',
       'Я отвечаю на вопросы по данным каталога и вашим расчётам. Примеры:\n' +
-        '• Где дешевле купить рис?\n• Какой поставщик лучше?\n• Почему выбран Supplier B?\n' +
+        '• Где дешевле купить рис?\n• Какой поставщик лучше?\n• Почему выбран «Агро Опт Юнусабад»?\n' +
         '• Как уменьшить стоимость закупки?\n• Какие товары подорожали?\n• Стоит ли разделить заказ?',
       { dataSufficient: false },
     );

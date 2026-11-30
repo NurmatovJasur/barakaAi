@@ -55,7 +55,7 @@ export function PriceHistoryChart({ productId }: { productId: string }) {
                 <YAxis domain={['auto', 'auto']} tickFormatter={uzsShort} tickLine={false} axisLine={false} fontSize={11} width={48} stroke="var(--c-muted)" />
                 <Tooltip
                   labelFormatter={(d: string) => shortDate(d)}
-                  formatter={(v: number) => `${Math.round(v).toLocaleString('ru-RU')} UZS`}
+                  formatter={(v: number) => `${Math.round(v).toLocaleString('ru-RU')} сум`}
                   contentStyle={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)', borderRadius: 8, fontSize: 12 }}
                 />
                 <Legend iconSize={8} wrapperStyle={{ fontSize: 11 }} />

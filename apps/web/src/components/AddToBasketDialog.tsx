@@ -33,7 +33,7 @@ export function AddToBasketDialog({
   const submit = () => {
     if (error) return;
     add.mutate(
-      { productId, quantity: Number(raw.replace(',', '.')), unit },
+      { productId, quantity: Number(raw.replace(',', '.')), unit, name: productName },
       { onSuccess: onClose },
     );
   };

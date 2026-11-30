@@ -1,14 +1,17 @@
 import type {
   AnalyticsOverviewDto,
   AssistantReplyDto,
+  AssistantStatusDto,
   AuthResponse,
   BasketDto,
+  BestOfferDto,
   BasketItemInput,
   DashboardStatsDto,
   OfferDto,
   OptimizationRunDto,
   OptimizerRequest,
   Paginated,
+  PriceAlertsDto,
   PriceChangeDto,
   ProductDetailDto,
   ProductPriceAnalyticsDto,
@@ -43,7 +46,7 @@ export function errorMessage(e: unknown): string {
   return 'Что-то пошло не так. Попробуйте ещё раз.';
 }
 
-async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
   if (init.json !== undefined) headers['Content-Type'] = 'application/json';
@@ -70,7 +73,7 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown } =
   return body as T;
 }
 
-const qs = (params: Record<string, string | number | undefined>) => {
+const qs = (params: Record<string, string | number | boolean | undefined>) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
   const s = p.toString();
@@ -82,6 +85,7 @@ export const api = {
     telegram: (initData: string) => request<AuthResponse>('/auth/telegram', { method: 'POST', json: { initData } }),
     dev: () => request<AuthResponse>('/auth/dev', { method: 'POST', json: {} }),
     me: () => request<UserDto>('/auth/me'),
+    updateDistrict: (district: string) => request<UserDto>('/auth/me', { method: 'PATCH', json: { district } }),
     logout: () => request<void>('/auth/logout', { method: 'POST', json: {} }),
   },
   dashboard: {
@@ -91,10 +95,11 @@ export const api = {
       request<PriceChangeDto[]>(`/dashboard/price-changes${qs({ direction })}`),
   },
   products: {
-    list: (q: { page?: number; pageSize?: number; search?: string; category?: string; sort?: string }) =>
+    list: (q: { page?: number; pageSize?: number; search?: string; category?: string; sort?: string; inStock?: boolean }) =>
       request<Paginated<ProductSummaryDto>>(`/products${qs(q)}`),
     get: (id: string) => request<ProductDetailDto>(`/products/${id}`),
     offers: (id: string) => request<OfferDto[]>(`/products/${id}/offers`),
+    related: (ids: string[], limit = 8) => request<ProductSummaryDto[]>(`/products/related${qs({ ids: ids.join(','), limit })}`),
   },
   suppliers: {
     list: (q: { page?: number; pageSize?: number; search?: string }) =>
@@ -124,7 +129,20 @@ export const api = {
     overview: () => request<AnalyticsOverviewDto>('/analytics/overview'),
     savings: () => request<SavingsAnalyticsDto>('/analytics/savings'),
   },
+  offers: {
+    best: (limit = 8) => request<BestOfferDto[]>(`/offers/best${qs({ limit })}`),
+  },
+  favorites: {
+    ids: () => request<string[]>('/favorites/ids'),
+    list: () => request<ProductSummaryDto[]>('/favorites'),
+    add: (productId: string) => request<string[]>('/favorites', { method: 'POST', json: { productId } }),
+    remove: (productId: string) => request<string[]>(`/favorites/${productId}`, { method: 'DELETE' }),
+  },
+  alerts: {
+    list: (min = 5) => request<PriceAlertsDto>(`/alerts${qs({ min })}`),
+  },
   assistant: {
+    status: () => request<AssistantStatusDto>('/assistant/status'),
     chat: (message: string, optimizationRunId?: string) =>
       request<AssistantReplyDto>('/assistant/chat', { method: 'POST', json: { message, optimizationRunId } }),
   },

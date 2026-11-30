@@ -11,6 +11,10 @@ export const products: ProductSummaryDto[] = [
     offerCount: 3,
     minPrice: '3300.00',
     avgPrice: '3600.00',
+    maxPrice: null,
+    minOrderQuantity: '5',
+    totalAvailable: '500',
+    purchaseCount: 3,
     priceUpdatedAt: new Date().toISOString(),
   },
   {
@@ -23,6 +27,10 @@ export const products: ProductSummaryDto[] = [
     offerCount: 2,
     minPrice: '2900.00',
     avgPrice: '3100.00',
+    maxPrice: null,
+    minOrderQuantity: '5',
+    totalAvailable: '500',
+    purchaseCount: 3,
     priceUpdatedAt: new Date().toISOString(),
   },
 ];

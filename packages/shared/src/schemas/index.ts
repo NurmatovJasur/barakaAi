@@ -4,6 +4,7 @@ import {
   MAX_BASKET_ITEMS,
   MAX_BASKET_QUANTITY,
   PURCHASE_STATUSES,
+  TASHKENT_DISTRICTS,
   UNITS,
 } from '../constants/index';
 
@@ -27,7 +28,34 @@ export const paginationSchema = z.object({
 export const productListQuerySchema = paginationSchema.extend({
   search: z.string().trim().max(100).optional(),
   category: z.enum(CATEGORY_SLUGS).optional(),
-  sort: z.enum(['name', 'price_asc', 'price_desc']).default('name'),
+  sort: z.enum(['name', 'price_asc', 'price_desc', 'popular']).default('name'),
+  inStock: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  /** Comma-separated product ids (favorites, related) */
+  ids: z
+    .string()
+    .max(2000)
+    .optional()
+    .transform((v) => (v ? v.split(',').filter(Boolean) : undefined))
+    .pipe(z.array(z.string().uuid()).max(50).optional()),
+});
+
+export const relatedQuerySchema = z.object({
+  ids: z
+    .string()
+    .min(1)
+    .max(2000)
+    .transform((v) => v.split(',').filter(Boolean))
+    .pipe(z.array(z.string().uuid()).min(1).max(30)),
+  limit: z.coerce.number().int().min(1).max(20).default(8),
+});
+
+export const favoriteInputSchema = z.object({ productId: z.string().uuid() });
+
+export const profilePatchSchema = z.object({
+  district: z.enum(TASHKENT_DISTRICTS),
 });
 
 export const supplierListQuerySchema = paginationSchema.extend({
@@ -76,6 +104,10 @@ export const purchaseStatusPatchSchema = z.object({
 export const assistantChatSchema = z.object({
   message: z.string().trim().min(1).max(500),
   optimizationRunId: z.string().uuid().optional(),
+});
+
+export const alertsQuerySchema = z.object({
+  min: z.coerce.number().min(1).max(50).default(5),
 });
 
 export const priceAnalyticsQuerySchema = z.object({

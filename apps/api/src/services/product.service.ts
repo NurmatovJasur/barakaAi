@@ -10,7 +10,7 @@ import {
   type Unit,
 } from '@smp/shared';
 import { usableOfferSql } from '../repositories/offer.repository';
-import { D, money } from '../utils/decimal';
+import { D, money, qty } from '../utils/decimal';
 import { notFound } from '../utils/errors';
 import { paginated } from '../utils/http';
 
@@ -29,6 +29,10 @@ interface ProductRow {
   offerCount: number;
   minPrice: string | null;
   avgPrice: string | null;
+  maxPrice: string | null;
+  minOrder: string | null;
+  totalAvailable: string | null;
+  purchaseCount: number;
   priceUpdatedAt: Date | null;
 }
 
@@ -42,6 +46,7 @@ const ORDER: Record<ProductListQuery['sort'], Prisma.Sql> = {
   name: Prisma.sql`${displayName} ASC`,
   price_asc: Prisma.sql`MIN(o.price) ASC NULLS LAST, ${displayName} ASC`,
   price_desc: Prisma.sql`MIN(o.price) DESC NULLS LAST, ${displayName} ASC`,
+  popular: Prisma.sql`pc.n DESC NULLS LAST, COUNT(o.id) DESC, ${displayName} ASC`,
 };
 
 function toDto(r: ProductRow): ProductDetailDto {
@@ -55,6 +60,10 @@ function toDto(r: ProductRow): ProductDetailDto {
     offerCount: Number(r.offerCount),
     minPrice: r.minPrice ? money(D(r.minPrice)) : null,
     avgPrice: r.avgPrice ? money(D(r.avgPrice)) : null,
+    maxPrice: r.maxPrice ? money(D(r.maxPrice)) : null,
+    minOrderQuantity: r.minOrder ? qty(D(r.minOrder)) : null,
+    totalAvailable: r.totalAvailable ? qty(D(r.totalAvailable)) : null,
+    purchaseCount: Number(r.purchaseCount ?? 0),
     priceUpdatedAt: r.priceUpdatedAt?.toISOString() ?? null,
     isActive: r.isActive,
     createdAt: r.createdAt.toISOString(),
@@ -65,7 +74,7 @@ function toDto(r: ProductRow): ProductDetailDto {
 export class ProductService {
   constructor(private readonly db: PrismaClient) {}
 
-  private baseSelect(where: Prisma.Sql) {
+  private baseSelect(where: Prisma.Sql, having: Prisma.Sql = Prisma.sql`TRUE`) {
     return Prisma.sql`
       SELECT p.id, p.name, p.description, p.unit::text AS unit, p."imageUrl", p."isActive",
              p."createdAt", p."updatedAt",
@@ -73,13 +82,21 @@ export class ProductService {
              COUNT(o.id)::int AS "offerCount",
              MIN(o.price)::text AS "minPrice",
              AVG(o.price)::text AS "avgPrice",
+             MAX(o.price)::text AS "maxPrice",
+             MIN(o."minOrderQuantity")::text AS "minOrder",
+             SUM(o."availableQuantity")::text AS "totalAvailable",
+             COALESCE(MAX(pc.n), 0)::int AS "purchaseCount",
              MAX(o."lastUpdated") AS "priceUpdatedAt"
       FROM "Product" p
       JOIN "ProductCategory" c ON c.id = p."categoryId"
+      LEFT JOIN (
+        SELECT "productId", COUNT(*)::int AS n FROM "PurchaseItem" GROUP BY "productId"
+      ) pc ON pc."productId" = p.id
       LEFT JOIN "SupplierOffer" o
         ON o."productId" = p.id AND o.unit = p.unit AND o.currency = 'UZS' AND ${usableOfferSql}
       WHERE ${where}
-      GROUP BY p.id, c.id`;
+      GROUP BY p.id, c.id, pc.n
+      HAVING ${having}`;
   }
 
   async list(q: ProductListQuery): Promise<Paginated<ProductSummaryDto>> {
@@ -98,16 +115,17 @@ export class ProductService {
       );
     }
     if (q.category) conds.push(Prisma.sql`c.slug = ${q.category}`);
+    if (q.ids?.length) conds.push(Prisma.sql`p.id IN (${Prisma.join(q.ids.map((i) => Prisma.sql`${i}::uuid`))})`);
     const where = Prisma.join(conds, ' AND ');
+    const having = q.inStock ? Prisma.sql`COUNT(o.id) > 0` : Prisma.sql`TRUE`;
 
     const [rows, countRows] = await Promise.all([
       this.db.$queryRaw<ProductRow[]>`
-        ${this.baseSelect(where)}
+        ${this.baseSelect(where, having)}
         ORDER BY ${ORDER[q.sort]}
         LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
       this.db.$queryRaw<{ n: number }[]>`
-        SELECT COUNT(*)::int AS n FROM "Product" p
-        JOIN "ProductCategory" c ON c.id = p."categoryId" WHERE ${where}`,
+        SELECT COUNT(*)::int AS n FROM (${this.baseSelect(where, having)}) t`,
     ]);
     return paginated(rows.map(toDto), q.page, q.pageSize, Number(countRows[0]?.n ?? 0));
   }
@@ -116,6 +134,27 @@ export class ProductService {
     const rows = await this.db.$queryRaw<ProductRow[]>`${this.baseSelect(Prisma.sql`p.id = ${id}::uuid`)}`;
     if (!rows[0]) throw notFound('Товар');
     return toDto(rows[0]);
+  }
+
+  /**
+   * "Often bought together": products that appear in the same purchases as the given ones,
+   * ranked by co-occurrence. Based only on stored purchases.
+   */
+  async related(ids: string[], limit: number): Promise<ProductSummaryDto[]> {
+    const idList = Prisma.join(ids.map((i) => Prisma.sql`${i}::uuid`));
+    const ranked = await this.db.$queryRaw<{ productId: string; n: number }[]>`
+      SELECT b."productId", COUNT(DISTINCT b."purchaseId")::int AS n
+      FROM "PurchaseItem" a
+      JOIN "PurchaseItem" b ON b."purchaseId" = a."purchaseId" AND b."productId" <> a."productId"
+      WHERE a."productId" IN (${idList}) AND b."productId" NOT IN (${idList})
+      GROUP BY b."productId"
+      ORDER BY n DESC
+      LIMIT ${limit}`;
+    if (ranked.length === 0) return [];
+    const rows = await this.db.$queryRaw<ProductRow[]>`
+      ${this.baseSelect(Prisma.sql`p."isActive" AND p.id IN (${Prisma.join(ranked.map((r) => Prisma.sql`${r.productId}::uuid`))})`)}`;
+    const order = new Map(ranked.map((r, i) => [r.productId, i]));
+    return rows.map(toDto).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   }
 
   /** Min usable price per product (for basket estimates). */

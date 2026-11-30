@@ -132,10 +132,16 @@ export class PriceIntelligenceService {
         const first = D(o.priceHistory[0].price);
         const cur = D(o.price);
         return {
+          offerId: o.id,
           productId: o.productId,
           productName: productLabel(o.product.name),
+          supplierId: o.supplierId,
           supplierName: o.supplier.companyName,
           unit: o.unit,
+          lastUpdated: o.lastUpdated,
+          expiresAt: o.expiresAt,
+          dataQualityStatus: o.dataQualityStatus,
+          availabilityStatus: o.availabilityStatus,
           from: first,
           to: cur,
           changePercent: cur.minus(first).div(first).times(100).toDecimalPlaces(1).toNumber(),

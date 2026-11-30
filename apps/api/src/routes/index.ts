@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
+  alertsController as alerts,
+  favoritesController as favorites,
+  offersController as offers,
   analyticsController as analytics,
   assistantController as assistant,
   authController as auth,
@@ -12,6 +15,11 @@ import {
   supplierController as suppliers,
 } from '../controllers/index';
 import { requireAuth } from '../middleware/auth';
+import { photoPriceRouter } from '../modules/photoPrice/photoPrice.router';
+import { pricesRouter } from '../modules/prices/prices.router';
+import { priceRulesRouter } from '../modules/priceRules/priceRules.router';
+import { groupBuyRouter } from '../modules/groupBuy/groupBuy.router';
+import { forecastRouter } from '../modules/forecast/forecast.router';
 import { env } from '../config/env';
 
 const isTest = process.env.NODE_ENV === 'test';
@@ -37,6 +45,7 @@ export function apiRouter() {
   authRouter.post('/telegram', loginLimiter, auth.telegram);
   authRouter.post('/dev', loginLimiter, auth.dev);
   authRouter.get('/me', requireAuth, auth.me);
+  authRouter.patch('/me', requireAuth, auth.updateProfile);
   authRouter.post('/logout', requireAuth, auth.logout);
   r.use('/auth', authRouter);
 
@@ -48,6 +57,7 @@ export function apiRouter() {
   r.get('/dashboard/price-changes', dashboard.priceChanges);
 
   r.get('/products', products.list);
+  r.get('/products/related', products.related);
   r.get('/products/:id', products.get);
   r.get('/products/:id/offers', products.offers);
 
@@ -71,6 +81,23 @@ export function apiRouter() {
   r.get('/analytics/savings', analytics.savings);
 
   r.post('/assistant/chat', limiter(60_000, 30), assistant.chat);
+
+  r.get('/alerts', alerts.list);
+
+  r.get('/offers/best', offers.best);
+
+  r.get('/favorites', favorites.list);
+  r.get('/favorites/ids', favorites.ids);
+  r.post('/favorites', favorites.add);
+  r.delete('/favorites/:productId', favorites.remove);
+
+  r.get('/assistant/status', assistant.status);
+
+  r.use('/photo-price', photoPriceRouter());
+  r.use('/prices', pricesRouter());
+  r.use('/price-rules', priceRulesRouter());
+  r.use('/group-buys', groupBuyRouter());
+  r.use('/forecast', forecastRouter());
 
   r.get('/purchases', purchases.list);
   r.get('/purchases/:id', purchases.get);

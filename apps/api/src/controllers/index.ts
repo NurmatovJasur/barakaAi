@@ -1,5 +1,9 @@
 import type { Request, Response } from 'express';
 import {
+  alertsQuerySchema,
+  favoriteInputSchema,
+  profilePatchSchema,
+  relatedQuerySchema,
   assistantChatSchema,
   basketItemInputSchema,
   basketItemPatchSchema,
@@ -27,6 +31,8 @@ export const authController = {
     res.json(await s.auth.dev());
   },
   me: async (req: Request, res: Response) => res.json(await s.auth.me(userId(req))),
+  updateProfile: async (req: Request, res: Response) =>
+    res.json(await s.auth.updateDistrict(userId(req), parse(profilePatchSchema, req.body).district)),
   // JWT is stateless: the client drops the token. Endpoint exists for a uniform API.
   logout: async (_req: Request, res: Response) => res.status(204).end(),
 };
@@ -42,6 +48,10 @@ export const dashboardController = {
 };
 
 export const productController = {
+  related: async (req: Request, res: Response) => {
+    const q = parse(relatedQuerySchema, req.query);
+    res.json(await s.products.related(q.ids, q.limit));
+  },
   list: async (req: Request, res: Response) =>
     res.json(await s.products.list(parse(productListQuerySchema, req.query))),
   get: async (req: Request, res: Response) => res.json(await s.products.get(uuidParam(req))),
@@ -90,7 +100,29 @@ export const analyticsController = {
   savings: async (req: Request, res: Response) => res.json(await s.dashboard.savings(userId(req))),
 };
 
+export const offersController = {
+  best: async (req: Request, res: Response) => {
+    const limit = Math.min(20, Math.max(1, Number(req.query.limit ?? 8) || 8));
+    res.json(await s.offers.best(limit));
+  },
+};
+
+export const favoritesController = {
+  list: async (req: Request, res: Response) => res.json(await s.favorites.list(userId(req))),
+  ids: async (req: Request, res: Response) => res.json(await s.favorites.ids(userId(req))),
+  add: async (req: Request, res: Response) =>
+    res.status(201).json(await s.favorites.add(userId(req), parse(favoriteInputSchema, req.body).productId)),
+  remove: async (req: Request, res: Response) =>
+    res.json(await s.favorites.remove(userId(req), uuidParam(req, 'productId'))),
+};
+
+export const alertsController = {
+  list: async (req: Request, res: Response) =>
+    res.json(await s.alerts.list(userId(req), parse(alertsQuerySchema, req.query).min)),
+};
+
 export const assistantController = {
+  status: async (_req: Request, res: Response) => res.json(s.assistantStatus()),
   chat: async (req: Request, res: Response) => {
     const { message, optimizationRunId } = parse(assistantChatSchema, req.body);
     res.json(await s.assistant.reply(message, { userId: userId(req), optimizationRunId }));

@@ -13,13 +13,13 @@ if (!webAppUrl || !webAppUrl.startsWith('https://')) {
 }
 
 const bot = new Bot(token);
-const openButton = () => new InlineKeyboard().webApp('Open Smart Market Prices', webAppUrl);
+const openButton = () => new InlineKeyboard().webApp('Открыть BarakaAI', webAppUrl);
 
 bot.command('start', async (ctx) => {
   const name = ctx.from?.first_name ?? '';
   await ctx.reply(
     `Здравствуйте${name ? `, ${name}` : ''}! 👋\n\n` +
-      'Smart Market Prices помогает закупать товары для магазина или кафе выгоднее: ' +
+      'BarakaAI помогает закупать товары для магазина или кафе выгоднее: ' +
       'сравнивает предложения поставщиков и распределяет закупку с учётом цен, минимальных объёмов и доставки.\n\n' +
       '⚠️ Сейчас в приложении демонстрационные данные.',
     { reply_markup: openButton() },
@@ -38,7 +38,7 @@ await bot.api.setChatMenuButton({
   menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: webAppUrl } },
 });
 await bot.api.setMyCommands([
-  { command: 'start', description: 'Открыть Smart Market Prices' },
+  { command: 'start', description: 'Открыть BarakaAI' },
   { command: 'help', description: 'Помощь' },
 ]);
 

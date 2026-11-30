@@ -37,12 +37,18 @@ export function useBasketMutations() {
 
   const add = useMutation({
     ...common,
-    mutationFn: api.basket.add,
-    onSuccess: (b) => {
+    mutationFn: ({ name: _name, ...input }: BasketItemInput & { name?: string }) => api.basket.add(input),
+    onSuccess: (b, vars) => {
       onSuccess(b);
       haptic.success();
-      toast.success('Добавлено в закупку');
+      toast.success(vars.name ? `${vars.name} добавлен в корзину` : 'Добавлено в корзину');
     },
+  });
+  /** Sets quantity without a toast (inline steppers). */
+  const set = useMutation({
+    ...common,
+    mutationFn: (input: BasketItemInput) => api.basket.add(input),
+    onSuccess,
   });
   const update = useMutation({
     ...common,
@@ -69,7 +75,7 @@ export function useBasketMutations() {
     qc.setQueryData(['basket'], b);
     setSnapshot(snapshotOf(b));
   };
-  return { add, update, remove, clear, replace };
+  return { add, set, update, remove, clear, replace };
 }
 
 /** After login: if the server basket is empty but a local snapshot exists, restore it. */

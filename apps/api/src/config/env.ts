@@ -17,6 +17,9 @@ const envSchema = z.object({
   FRESHNESS_STALE_HOURS: z.coerce.number().positive().default(72),
   OPTIMIZER_MAX_EVALUATIONS: z.coerce.number().int().positive().default(200_000),
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  // Optional: when set, the assistant rephrases its factual answers with Gemini
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   API_RATE_LIMIT: z.coerce.number().int().positive().default(600),
 });
 

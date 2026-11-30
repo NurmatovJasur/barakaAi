@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, MessageCircle, Phone, RotateCcw } from 'lucide-react';
+import { Mail, MessageCircle, Phone, RotateCcw, Send } from 'lucide-react';
+import { SupplierRequestDialog } from '../../components/SupplierRequestDialog';
+import { FlowSteps } from '../../components/FlowSteps';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PURCHASE_TRANSITIONS, type PurchaseStatus } from '@smp/shared';
@@ -26,6 +28,7 @@ export function PurchasePage() {
   const { replace } = useBasketMutations();
   const [pending, setPending] = useState<PurchaseStatus | null>(null);
   const [confirmRepeat, setConfirmRepeat] = useState(false);
+  const [requestFor, setRequestFor] = useState<string | null>(null);
 
   const setStatus = useMutation({
     mutationFn: (s: PurchaseStatus) => api.purchases.setStatus(id, s),
@@ -60,6 +63,7 @@ export function PurchasePage() {
 
   return (
     <div>
+      {(p.status === 'PLANNED' || p.status === 'DRAFT') && <FlowSteps current={4} />}
       <Card className="p-4">
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted">Закупка от {date(p.createdAt)}</p>
@@ -89,6 +93,16 @@ export function PurchasePage() {
         </div>
       )}
 
+      {(p.status === 'PLANNED' || p.status === 'DRAFT') && (
+        <div className="mt-3 rounded-xl bg-primary-soft p-3 text-sm">
+          <p className="font-semibold">Что дальше</p>
+          <p className="mt-0.5 text-muted">
+            Нажмите «Запросить» у каждого поставщика ниже и отправьте заказ. Когда поставщик подтвердит — отметьте закупку
+            кнопкой «Подтвердить».
+          </p>
+        </div>
+      )}
+
       <SectionTitle>Состав по поставщикам</SectionTitle>
       <div className="space-y-2">
         {[...bySupplier.entries()].map(([sid, items]) => {
@@ -106,7 +120,10 @@ export function PurchasePage() {
                 </div>
               ))}
               {contact && (
-                <div className="flex gap-3 border-t border-line px-3 py-2 text-xs font-medium text-primary">
+                <div className="flex flex-wrap gap-3 border-t border-line px-3 py-2 text-xs font-medium text-primary">
+                  <button onClick={() => setRequestFor(sid)} className="flex items-center gap-1">
+                    <Send className="size-3.5" /> Запросить
+                  </button>
                   {contact.phone && (
                     <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="flex items-center gap-1">
                       <Phone className="size-3.5" /> Позвонить
@@ -133,6 +150,14 @@ export function PurchasePage() {
         <RotateCcw className="size-4" /> Повторить закупку
       </Button>
 
+      {requestFor && bySupplier.get(requestFor) && (
+        <SupplierRequestDialog
+          supplierId={requestFor}
+          supplierName={bySupplier.get(requestFor)![0].supplierName}
+          lines={bySupplier.get(requestFor)!}
+          onClose={() => setRequestFor(null)}
+        />
+      )}
       <ConfirmDialog
         open={pending !== null}
         title={pending ? `${ACTION_LABEL[pending]}?` : ''}

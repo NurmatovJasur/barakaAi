@@ -30,6 +30,8 @@ export function createApp() {
       message: { error: { code: 'RATE_LIMITED', message: 'Слишком много запросов, попробуйте позже' } },
     }),
   );
+  // Price-tag photos are sent as base64; only this endpoint accepts a larger body
+  app.use('/api/photo-price/recognize', express.json({ limit: '6mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', apiRouter());

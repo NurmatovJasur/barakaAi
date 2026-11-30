@@ -17,7 +17,17 @@ import { AnalyticsPage } from '../features/analytics/AnalyticsPage';
 import { PurchasesPage } from '../features/purchases/PurchasesPage';
 import { PurchasePage } from '../features/purchases/PurchasePage';
 import { AssistantPage } from '../features/assistant/AssistantPage';
+import { ComparePage } from '../features/compare/ComparePage';
+import { AlertsPage } from '../features/alerts/AlertsPage';
+import { FavoritesPage } from '../features/favorites/FavoritesPage';
+import { PhotoPricePage } from '../features/photoPrice/PhotoPricePage';
+import { PriceBoardPage } from '../features/prices/PriceBoardPage';
+import { GroupBuysPage } from '../features/groupBuy/GroupBuysPage';
+import { GroupBuyDetailPage } from '../features/groupBuy/GroupBuyDetailPage';
+import { ForecastPage } from '../features/forecast/ForecastPage';
+import { SuppliersComparePage } from '../features/prices/SuppliersComparePage';
 import { ProfilePage } from '../features/profile/ProfilePage';
+import { CreditsPage } from '../features/profile/CreditsPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -61,12 +71,22 @@ export function AppRoutes() {
         <Route path="basket" element={<BasketPage />} />
         <Route path="optimizer/:id" element={<OptimizationPage />} />
         <Route path="suppliers" element={<SuppliersPage />} />
+        <Route path="suppliers/compare" element={<SuppliersComparePage />} />
         <Route path="suppliers/:id" element={<SupplierPage />} />
+        <Route path="prices" element={<PriceBoardPage />} />
+        <Route path="group-buying" element={<GroupBuysPage />} />
+        <Route path="group-buying/:id" element={<GroupBuyDetailPage />} />
+        <Route path="forecast" element={<ForecastPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="purchases" element={<PurchasesPage />} />
         <Route path="purchases/:id" element={<PurchasePage />} />
         <Route path="assistant" element={<AssistantPage />} />
+        <Route path="compare" element={<ComparePage />} />
+        <Route path="alerts" element={<AlertsPage />} />
+        <Route path="favorites" element={<FavoritesPage />} />
+        <Route path="photo-price" element={<PhotoPricePage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="credits" element={<CreditsPage />} />
         <Route path="*" element={<EmptyState title="Страница не найдена" />} />
       </Route>
     </Routes>

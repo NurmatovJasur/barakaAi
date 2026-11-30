@@ -1,20 +1,17 @@
-import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, Columns3, Sparkles, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { TASHKENT_DISTRICTS } from '@smp/shared';
-import { api, errorMessage } from '../../services/api';
 import { useBasket, useBasketMutations } from '../../hooks/useBasket';
 import { useMainButton } from '../../hooks/useTelegramButtons';
+import { useOptimize } from '../../hooks/useOptimize';
 import { useAuth } from '../../stores/auth';
-import { toast } from '../../stores/toast';
-import { haptic } from '../../lib/telegram';
 import { Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton } from '../../components/ui';
 import { QuantityInput } from '../../components/QuantityInput';
+import { FlowSteps } from '../../components/FlowSteps';
 import { pricePerUnit, uzs } from '../../utils/format';
 
 export function BasketPage() {
-  const navigate = useNavigate();
   const basket = useBasket();
   const { update, remove, clear } = useBasketMutations();
   const user = useAuth((s) => s.user);
@@ -24,27 +21,13 @@ export function BasketPage() {
   const items = basket.data?.items ?? [];
   const unavailable = items.filter((i) => i.offerCount === 0);
 
-  const optimize = useMutation({
-    mutationFn: () =>
-      api.optimizer.calculate({
-        items: items.map((i) => ({ productId: i.productId, quantity: Number(i.quantity), unit: i.unit })),
-        deliveryDistrict: district || undefined,
-      }),
-    onSuccess: (run) => {
-      if (run.optimizationStatus === 'INFEASIBLE') haptic.warning();
-      else haptic.success();
-      navigate(`/optimizer/${run.id}`);
-    },
-    onError: (e) => {
-      haptic.error();
-      toast.error(errorMessage(e));
-    },
-  });
+  const optimize = useOptimize();
+  const runOptimize = () => optimize.mutate({ items, district });
 
   const canOptimize = items.length > 0 && !optimize.isPending;
   const native = useMainButton({
-    text: 'Оптимизировать закупку',
-    onClick: () => canOptimize && optimize.mutate(),
+    text: 'Подобрать лучшую цену',
+    onClick: () => canOptimize && runOptimize(),
     visible: items.length > 0,
     disabled: !canOptimize,
     loading: optimize.isPending,
@@ -69,12 +52,19 @@ export function BasketPage() {
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Smart Basket</h1>
-        <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
-          <Trash2 className="size-4" /> Очистить
-        </Button>
+      <FlowSteps current={1} />
+      <div className="mb-1 flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Моя закупка</h1>
+        <div className="flex items-center gap-1">
+          <Link to="/compare" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary">
+            <Columns3 className="size-4" /> Сравнить
+          </Link>
+          <Button variant="ghost" size="sm" aria-label="Очистить закупку" title="Очистить закупку" onClick={() => setConfirmClear(true)}>
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
       </div>
+      <p className="mb-3 text-sm text-muted">Укажите, сколько нужно каждого товара. Затем BarakaAI подберёт, у кого выгоднее купить.</p>
 
       <div className="space-y-2">
         {items.map((i) => (
@@ -129,18 +119,18 @@ export function BasketPage() {
           </select>
         </label>
         <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-          <span className="text-sm text-muted">Предварительно (мин. цены, без доставки)</span>
+          <span className="text-sm text-muted">Примерно, по самым низким ценам</span>
           <span className="tabular text-lg font-semibold">{uzs(basket.data.estimatedTotal)}</span>
         </div>
         <p className="mt-1 text-[11px] text-muted">
-          Точная стоимость с учётом минимальных объёмов, остатков и доставки — после оптимизации.
+          Точную сумму с доставкой и выбором поставщиков покажет следующий шаг — «Подобрать лучшую цену».
         </p>
       </Card>
 
       {!native && (
         <div className="sticky bottom-[calc(76px+var(--safe-bottom))] z-20 mt-4">
-          <Button size="lg" className="w-full shadow-lg" onClick={() => optimize.mutate()} disabled={!canOptimize} loading={optimize.isPending}>
-            <Sparkles className="size-5" /> Оптимизировать закупку
+          <Button size="lg" className="w-full shadow-lg" onClick={runOptimize} disabled={!canOptimize} loading={optimize.isPending}>
+            <Sparkles className="size-5" /> Подобрать лучшую цену
           </Button>
         </div>
       )}

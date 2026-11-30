@@ -18,11 +18,11 @@ test.describe('Smart Basket', () => {
     await catalog.add('Лук', '50');
     await expect(nav.basketLink()).toContainText('2');
 
-    await nav.go('Закупка');
+    await nav.openBasketPage();
     await expect(basket.quantity('Картофель')).toHaveValue('100');
-    await tg.expectMainButton('Оптимизировать закупку');
+    await tg.expectMainButton('Подобрать лучшую цену');
 
-    const estimate = page.getByText(/^≈ [\d\s]+ UZS$/).first();
+    const estimate = page.getByText(/^≈ [\d\s]+ сум$/).first();
     const before = await estimate.textContent();
     await basket.setQuantity('Картофель', '120');
     await expect(estimate).not.toHaveText(before!);
@@ -40,7 +40,8 @@ test.describe('Smart Basket', () => {
     const catalog = new CatalogPage(page);
     await openApp('/catalog');
     await catalog.find('Рис');
-    await page.getByLabel('Добавить Рис').click();
+    await catalog.card('Рис').getByRole('button', { name: /В корзину/ }).click();
+    await page.getByLabel(/^Количество Рис:/).click();
     const dialog = page.getByRole('dialog');
     const input = dialog.getByLabel('Количество');
 
@@ -59,9 +60,9 @@ test.describe('Smart Basket', () => {
     const catalog = new CatalogPage(page);
     await openApp('/catalog');
     await catalog.add('Соль', '10');
-    await new NavBar(page).go('Закупка');
+    await new NavBar(page).openBasketPage();
 
-    await page.getByRole('button', { name: /Очистить/ }).click();
+    await page.getByRole('button', { name: 'Очистить закупку' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
     await expect(page.getByLabel('Количество Соль')).toBeVisible();
 

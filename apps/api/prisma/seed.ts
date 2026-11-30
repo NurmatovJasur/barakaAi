@@ -3,8 +3,9 @@
  * Deterministic: same output on every run.
  */
 import { PrismaClient, Prisma, type Unit } from '@prisma/client';
-import { CATEGORY_LABELS, CATEGORY_SLUGS, type CategorySlug } from '@smp/shared';
+import { CATEGORY_LABELS, CATEGORY_SLUGS, PRODUCT_PHOTOS, type CategorySlug } from '@smp/shared';
 import { runDataQualityChecks } from '../src/services/dataQuality.service';
+import { createDemoGroupBuys } from '../src/modules/groupBuy/groupBuy.demo';
 
 const prisma = new PrismaClient();
 
@@ -57,6 +58,9 @@ const PRODUCTS: ProductSeed[] = [
 
 interface SupplierSeed {
   name: string;
+  contact: string;
+  email: string;
+  address: string;
   district: string;
   zones: string[];
   delivery: number;
@@ -71,7 +75,10 @@ interface SupplierSeed {
 
 const SUPPLIERS: SupplierSeed[] = [
   {
-    name: 'Supplier A',
+    name: 'Оптовая база «Чиланзар»',
+    contact: 'Рустам Каримов',
+    email: 'opt-chilonzor@example.com',
+    address: 'Чиланзар, 9-й квартал, ул. Бунёдкор, 12',
     district: 'Chilonzor',
     zones: ['Chilonzor', 'Uchtepa', 'Yakkasaroy', 'Olmazor', 'Sergeli', 'Shaykhontohur'],
     delivery: 25000,
@@ -84,7 +91,10 @@ const SUPPLIERS: SupplierSeed[] = [
     description: 'Демо-поставщик широкого ассортимента для розницы.',
   },
   {
-    name: 'Supplier B',
+    name: 'Агро Опт Юнусабад',
+    contact: 'Шерзод Алиев',
+    email: 'agro-yunusobod@example.com',
+    address: 'Юнусабад, 4-й квартал, ул. Амира Темура, 107',
     district: 'Yunusobod',
     zones: ['ALL'],
     delivery: 40000,
@@ -97,7 +107,10 @@ const SUPPLIERS: SupplierSeed[] = [
     description: 'Демо-оптовик овощей и фруктов, доставка по всему Ташкенту.',
   },
   {
-    name: 'Supplier C',
+    name: 'Сергели Молочный Двор',
+    contact: 'Дилноза Юсупова',
+    email: 'sut-sergeli@example.com',
+    address: 'Сергели, ул. Янги Сергели, 25',
     district: 'Sergeli',
     zones: ['Sergeli', 'Chilonzor', 'Yangihayot', 'Bektemir'],
     delivery: 15000,
@@ -110,7 +123,10 @@ const SUPPLIERS: SupplierSeed[] = [
     description: 'Демо-поставщик молочной продукции, мяса птицы и бакалеи.',
   },
   {
-    name: 'Supplier D',
+    name: 'Бакалея Мирзо-Улугбек',
+    contact: 'Бахтиёр Рахимов',
+    email: 'bakaleya-mu@example.com',
+    address: 'Мирзо-Улугбек, ул. Буюк Ипак Йули, 58',
     district: 'Mirzo Ulugbek',
     zones: ['Mirzo Ulugbek', 'Yunusobod', 'Yashnobod', 'Mirobod'],
     delivery: 20000,
@@ -123,7 +139,10 @@ const SUPPLIERS: SupplierSeed[] = [
     description: 'Демо-поставщик бакалеи. Доставляет только в восточные районы.',
   },
   {
-    name: 'Supplier E',
+    name: 'Ташкент Оптторг',
+    contact: 'Отабек Насыров',
+    email: 'toshkent-opttorg@example.com',
+    address: 'Яккасарай, ул. Шота Руставели, 40',
     district: 'Yakkasaroy',
     zones: ['ALL'],
     delivery: 30000,
@@ -148,6 +167,9 @@ async function main() {
     prisma.basketItem.deleteMany(),
     prisma.basket.deleteMany(),
     prisma.priceHistory.deleteMany(),
+    prisma.priceObservation.deleteMany({ where: { isDemo: true } }),
+    prisma.groupBuyParticipant.deleteMany(),
+    prisma.groupBuy.deleteMany(),
     prisma.supplierOffer.deleteMany(),
     prisma.review.deleteMany(),
     prisma.supplierMetrics.deleteMany(),
@@ -171,6 +193,7 @@ async function main() {
     const row = await prisma.product.create({
       data: {
         name: p.name,
+        imageUrl: PRODUCT_PHOTOS[p.name]?.url ?? null,
         description: p.description,
         unit: p.unit,
         categoryId: categories.get(p.category)!,
@@ -181,16 +204,15 @@ async function main() {
 
   const supplierIds = new Map<string, string>();
   for (const [i, s] of SUPPLIERS.entries()) {
-    const letter = s.name.slice(-1).toLowerCase();
     const row = await prisma.supplier.create({
       data: {
         companyName: s.name,
         description: s.description,
-        contactPerson: `Demo Contact ${s.name.slice(-1)}`,
+        contactPerson: s.contact,
         phone: `+998 90 000 00 0${i + 1}`,
-        email: `supplier-${letter}@example.com`,
+        email: s.email,
         telegramUsername: null,
-        address: `${s.district}, Tashkent (demo address)`,
+        address: `${s.address} (демо-адрес)`,
         district: s.district,
         deliveryZones: s.zones,
         verificationStatus: 'UNVERIFIED',
@@ -206,7 +228,7 @@ async function main() {
     for (const { id: productId, seed: p } of products.values()) {
       if (!s.categories.includes(p.category)) continue;
       // Not every supplier carries everything even within its categories
-      if (s.name !== 'Supplier A' && rnd() < 0.15) continue;
+      if (s.name !== 'Оптовая база «Чиланзар»' && rnd() < 0.15) continue;
 
       const factor = (s.factor[p.category] ?? s.factor.default) * between(0.95, 1.05);
       const step = p.base >= 10000 ? 100 : 50;
@@ -224,17 +246,17 @@ async function main() {
         stock < 100 * unitScale ? 'LIMITED' : 'AVAILABLE';
 
       // Edge cases for demonstration of validation
-      if (s.name === 'Supplier E' && (p.name === 'Rice' || p.name === 'Apples')) {
+      if (s.name === 'Ташкент Оптторг' && (p.name === 'Rice' || p.name === 'Apples')) {
         lastUpdated = hoursAgo(between(80, 110)); // stale
       }
-      if (s.name === 'Supplier E' && p.name === 'Sugar') {
+      if (s.name === 'Ташкент Оптторг' && p.name === 'Sugar') {
         expiresAt = hoursAgo(5); // expired
       }
-      if (s.name === 'Supplier B' && p.name === 'Cucumbers') {
+      if (s.name === 'Агро Опт Юнусабад' && p.name === 'Cucumbers') {
         availabilityStatus = 'OUT_OF_STOCK';
         stock = 0;
       }
-      if (s.name === 'Supplier A' && p.name === 'Tomatoes') {
+      if (s.name === 'Оптовая база «Чиланзар»' && p.name === 'Tomatoes') {
         stock = 40; // limited stock forces split for large tomato orders
         availabilityStatus = 'LIMITED';
       }
@@ -269,7 +291,7 @@ async function main() {
         points.push({ date: new Date(lastUpdated.getTime() - d * 86_400_000), price: Math.max(step, hp) });
       }
       // Anomalous jump to be flagged by DataQualityService
-      if (s.name === 'Supplier E' && p.name === 'Bananas') {
+      if (s.name === 'Ташкент Оптторг' && p.name === 'Bananas') {
         points[1] = { ...points[1], price: roundTo(price * 0.6, step) };
       }
       for (const pt of points) {
@@ -288,12 +310,12 @@ async function main() {
   }
   await prisma.priceHistory.createMany({ data: historyRows });
 
-  // Reviews & metrics (demo). Supplier D has none → trust score shows Insufficient Data.
+  // Reviews & metrics (demo). «Бакалея Мирзо-Улугбек» has none → trust score shows Insufficient Data.
   const reviewPlan: Record<string, number[]> = {
-    'Supplier A': [5, 4, 5, 4, 4, 5, 3, 5],
-    'Supplier B': [4, 4, 3, 5, 4, 4],
-    'Supplier C': [5, 4, 4],
-    'Supplier E': [3, 4, 2, 4, 3],
+    'Оптовая база «Чиланзар»': [5, 4, 5, 4, 4, 5, 3, 5],
+    'Агро Опт Юнусабад': [4, 4, 3, 5, 4, 4],
+    'Сергели Молочный Двор': [5, 4, 4],
+    'Ташкент Оптторг': [3, 4, 2, 4, 3],
   };
   const comments = [
     'Привезли вовремя, качество соответствует.',
@@ -321,10 +343,10 @@ async function main() {
   }
   const metricsPlan: Record<string, [number, number, number, number, number, number]> = {
     // completed, cancelled, onTime, totalDeliveries, priceMatched, priceChecked
-    'Supplier A': [42, 2, 39, 42, 40, 42],
-    'Supplier B': [31, 4, 26, 31, 27, 31],
-    'Supplier C': [3, 0, 3, 3, 3, 3],
-    'Supplier E': [18, 3, 13, 18, 14, 18],
+    'Оптовая база «Чиланзар»': [42, 2, 39, 42, 40, 42],
+    'Агро Опт Юнусабад': [31, 4, 26, 31, 27, 31],
+    'Сергели Молочный Двор': [3, 0, 3, 3, 3, 3],
+    'Ташкент Оптторг': [18, 3, 13, 18, 14, 18],
   };
   for (const [name, m] of Object.entries(metricsPlan)) {
     await prisma.supplierMetrics.create({
@@ -354,7 +376,7 @@ async function main() {
   });
 
   // Historical demo purchases for charts (no baseline → no savings claimed)
-  const offers = await prisma.supplierOffer.findMany({ where: { supplier: { companyName: 'Supplier A' } } });
+  const offers = await prisma.supplierOffer.findMany({ where: { supplier: { companyName: 'Оптовая база «Чиланзар»' } } });
   for (let k = 0; k < 6; k++) {
     const picked = offers.filter((_, i) => (i + k) % 4 === 0).slice(0, 4);
     const items = picked.map((o) => {
@@ -388,6 +410,31 @@ async function main() {
     });
   }
 
+  // DEMO market price tags: retail prices seen at Tashkent bazaars, shared with every user
+  const MARKETS = ['Базар Чорсу', 'Алайский базар', 'Куйлюк базар', 'Паркентский базар', 'Юнусабадский базар'];
+  const tagRows: Prisma.PriceObservationCreateManyInput[] = [];
+  for (const [pi, { id: productId, seed: p }] of [...products.values()].entries()) {
+    const step = p.base >= 10000 ? 500 : p.base >= 2000 ? 100 : 50;
+    for (let m = 0; m < 3; m++) {
+      tagRows.push({
+        userId: null,
+        productId,
+        price: roundTo(p.base * between(1.05, 1.3), step),
+        currency: 'UZS',
+        unit: p.unit,
+        source: 'market',
+        note: MARKETS[(pi + m * 2) % MARKETS.length],
+        observedAt: hoursAgo(between(2, 96)),
+        isDemo: true,
+      });
+    }
+  }
+  await prisma.priceObservation.createMany({ data: tagRows });
+
+  // Demo group buys (prices derived from the offers above)
+  const groupBuys = await createDemoGroupBuys(prisma, NOW);
+  console.log(`Demo group buys: ${groupBuys}`);
+
   const dq = await runDataQualityChecks(prisma, NOW);
   console.log('Data quality:', dq);
 
@@ -397,6 +444,7 @@ async function main() {
     offers: await prisma.supplierOffer.count(),
     priceHistory: await prisma.priceHistory.count(),
     reviews: await prisma.review.count(),
+    marketPriceTags: await prisma.priceObservation.count({ where: { isDemo: true } }),
   };
   console.log('Seed complete:', counts);
 }

@@ -4,7 +4,7 @@ const nf0 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const nf3 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 export const uzs = (v: string | number | null | undefined) =>
-  v == null ? '—' : `${nf0.format(Number(v))} UZS`;
+  v == null ? '—' : `${nf0.format(Number(v))} сум`;
 
 /** Short form for dense UI: 1,2 млн / 350 тыс. */
 export const uzsShort = (v: string | number) => {
@@ -18,7 +18,7 @@ export const unitLabel = (u: Unit) => UNIT_LABELS[u];
 
 /** Price is never shown without its unit. */
 export const pricePerUnit = (price: string | number | null | undefined, unit: Unit) =>
-  price == null ? '—' : `${nf0.format(Number(price))} UZS/${UNIT_LABELS[unit]}`;
+  price == null ? '—' : `${nf0.format(Number(price))} сум/${UNIT_LABELS[unit]}`;
 
 export const quantity = (q: string | number, unit: Unit) => `${nf3.format(Number(q))} ${UNIT_LABELS[unit]}`;
 
@@ -39,3 +39,13 @@ export const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
 export const percent = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+
+/** Russian plural: plural(5, ['поставщик', 'поставщика', 'поставщиков']) → 'поставщиков' */
+export function plural(n: number, forms: [string, string, string]) {
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return forms[2];
+  if (b > 1 && b < 5) return forms[1];
+  if (b === 1) return forms[0];
+  return forms[2];
+}

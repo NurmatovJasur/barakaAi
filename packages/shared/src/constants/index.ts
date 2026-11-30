@@ -108,3 +108,5 @@ export const PRODUCT_NAMES_RU: Record<string, string> = {
 };
 
 export const productLabel = (name: string) => PRODUCT_NAMES_RU[name] ?? name;
+
+export * from './photos';

@@ -1,10 +1,11 @@
 import { DARK_THEME, expect, signInitData, telegramHash, test } from './fixtures/telegram';
+import { NavBar } from './pages/AppPages';
 
 test.describe('Telegram authentication', () => {
   test('signed initData logs the user in', async ({ page, openApp, tgUser }) => {
     await openApp('/');
-    await expect(page.getByRole('heading', { name: `Здравствуйте, ${tgUser.first_name}` })).toBeVisible();
-    await page.getByLabel('Профиль').click();
+    await expect(page.getByRole('heading', { name: 'Закупайте выгоднее с BarakaAI' })).toBeVisible();
+    await new NavBar(page).go('Профиль');
     await expect(page.getByText('Вход через Telegram')).toBeVisible();
     await expect(page.getByText(`@${tgUser.username}`)).toBeVisible();
   });

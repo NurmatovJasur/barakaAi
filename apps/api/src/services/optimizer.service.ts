@@ -22,7 +22,7 @@ export const SCENARIO_TITLES: Record<ScenarioKind, string> = {
 };
 
 const fmt = (v: Decimal) =>
-  v.toDecimalPlaces(0).toNumber().toLocaleString('ru-RU').replace(/\s/g, ' ') + ' UZS';
+  v.toDecimalPlaces(0).toNumber().toLocaleString('ru-RU').replace(/\s/g, ' ') + ' сум';
 
 function scenarioDto(
   s: ScenarioResult,

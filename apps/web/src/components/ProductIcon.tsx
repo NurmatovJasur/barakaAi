@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useState } from 'react';
 import { Apple, Carrot, Droplet, Milk, Package, Wheat, Candy, CookingPot } from 'lucide-react';
 import type { CategorySlug } from '@smp/shared';
 
@@ -24,7 +25,34 @@ const TONES: Record<CategorySlug, string> = {
   other: 'bg-[#eef2f6] text-[#475569]',
 };
 
-export function ProductIcon({ category, size = 'md' }: { category: CategorySlug; size?: 'sm' | 'md' | 'lg' }) {
+const SIZES = { sm: 'size-8 rounded-lg', md: 'size-12 rounded-lg', lg: 'size-20 rounded-xl' };
+
+/** Product photo (illustrative, Wikimedia Commons) with the category icon as fallback. */
+export function ProductIcon({
+  category,
+  size = 'md',
+  imageUrl,
+  alt = '',
+}: {
+  category: CategorySlug;
+  size?: 'sm' | 'md' | 'lg';
+  imageUrl?: string | null;
+  alt?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (imageUrl && !failed) {
+    return (
+      <img
+        src={imageUrl}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={clsx('shrink-0 border border-line bg-surface-2 object-cover', SIZES[size])}
+      />
+    );
+  }
   const Icon = ICONS[category] ?? Package;
   return (
     <div

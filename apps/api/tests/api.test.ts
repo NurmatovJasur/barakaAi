@@ -145,8 +145,8 @@ describe('Suppliers API', () => {
 
   it('shows trust score or insufficient data', async () => {
     const list = await request(app).get('/api/suppliers').set(auth());
-    const a = list.body.items.find((s: { companyName: string }) => s.companyName === 'Supplier A');
-    const d = list.body.items.find((s: { companyName: string }) => s.companyName === 'Supplier D');
+    const a = list.body.items.find((s: { companyName: string }) => s.companyName === 'Оптовая база «Чиланзар»');
+    const d = list.body.items.find((s: { companyName: string }) => s.companyName === 'Бакалея Мирзо-Улугбек');
     const ra = await request(app).get(`/api/suppliers/${a.id}`).set(auth());
     expect(ra.body.trust.status).toBe('OK');
     expect(ra.body.trust.score).toBeGreaterThan(0);
@@ -266,7 +266,7 @@ describe('Optimizer + Purchases API', () => {
         expect(Number(s.savings)).toBeCloseTo(Number(s.baselineCost) - Number(s.totalCost), 2);
       }
     }
-    // Supplier D does not deliver to Chilonzor
+    // «Бакалея Мирзо-Улугбек» does not deliver to Chilonzor
     expect(run.warnings.some((w) => w.code === 'OFFER_EXCLUDED_ZONE_MISMATCH')).toBe(true);
   });
 
@@ -357,6 +357,23 @@ describe('Dashboard, analytics, assistant', () => {
     expect(savings.body.disclaimer).toBeTruthy();
   });
 
+  it('price alerts are derived from history and respect the threshold', async () => {
+    const res = await request(app).get('/api/alerts?min=5').set(auth());
+    expect(res.status).toBe(200);
+    expect(res.body.periodDays).toBe(7);
+    for (const a of res.body.items) {
+      expect(a.isDemo).toBe(true);
+      if (a.kind === 'PRICE_UP' || a.kind === 'PRICE_DOWN') {
+        expect(Math.abs(a.changePercent)).toBeGreaterThanOrEqual(5);
+        expect(Math.sign(a.changePercent)).toBe(a.kind === 'PRICE_UP' ? 1 : -1);
+        expect(a.previousPrice).toBeTruthy();
+      }
+    }
+    const loose = await request(app).get('/api/alerts?min=1').set(auth());
+    expect(loose.body.items.length).toBeGreaterThanOrEqual(res.body.items.length);
+    expect((await request(app).get('/api/alerts?min=0').set(auth())).status).toBe(400);
+  });
+
   it('assistant answers from data', async () => {
     const res = await request(app).post('/api/assistant/chat').set(auth()).send({ message: 'Где дешевле купить рис?' });
     expect(res.body.intent).toBe('cheapest');
@@ -365,6 +382,6 @@ describe('Dashboard, analytics, assistant', () => {
     const split = await request(app).post('/api/assistant/chat').set(auth()).send({ message: 'Стоит ли разделить заказ?' });
     expect(split.body.intent).toBe('split');
     const best = await request(app).post('/api/assistant/chat').set(auth()).send({ message: 'Какой поставщик лучше?' });
-    expect(best.body.answer).toMatch(/Недостаточно данных для оценки: .*Supplier D/);
+    expect(best.body.answer).toMatch(/Недостаточно данных для оценки: .*Бакалея Мирзо-Улугбек/);
   });
 });

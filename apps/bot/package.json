@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "dotenv -e ../../.env -- tsx watch src/bot.ts",
     "start": "dotenv -e ../../.env -- tsx src/bot.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "avatar": "dotenv -e ../../.env -- tsx scripts/set-avatar.ts"
   },
   "dependencies": {
     "grammy": "^1.36.3"

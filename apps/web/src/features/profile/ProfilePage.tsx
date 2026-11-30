@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, LogOut, Receipt } from 'lucide-react';
+import { ChevronRight, Image as ImageIcon, LogOut, Receipt } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../stores/auth';
 import { isTelegram } from '../../lib/telegram';
 import { Badge, Button, Card, SectionTitle } from '../../components/ui';
+import { SECTIONS } from '../../layouts/AppLayout';
 
 export function ProfilePage() {
   const { user, logout } = useAuth();
@@ -34,9 +35,23 @@ export function ProfilePage() {
         </div>
       </Card>
 
+      <SectionTitle>Разделы</SectionTitle>
+      <Card className="divide-y divide-line">
+        {SECTIONS.filter((x) => x.to !== '/purchases').map((x) => (
+          <Link key={x.to} to={x.to} className="flex items-center px-3 py-3 text-sm">
+            {x.label}
+            <ChevronRight className="ml-auto size-4 text-muted" />
+          </Link>
+        ))}
+      </Card>
+
       <Card className="mt-3">
         <Link to="/purchases" className="flex items-center gap-3 px-3 py-3 text-sm">
           <Receipt className="size-4 text-primary" /> Мои закупки
+          <ChevronRight className="ml-auto size-4 text-muted" />
+        </Link>
+        <Link to="/credits" className="flex items-center gap-3 border-t border-line px-3 py-3 text-sm">
+          <ImageIcon className="size-4 text-primary" /> Источники фотографий
           <ChevronRight className="ml-auto size-4 text-muted" />
         </Link>
       </Card>

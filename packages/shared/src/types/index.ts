@@ -55,7 +55,30 @@ export interface ProductSummaryDto {
   offerCount: number;
   minPrice: DecimalString | null;
   avgPrice: DecimalString | null;
+  maxPrice: DecimalString | null;
+  /** Smallest minimum order among usable offers */
+  minOrderQuantity: DecimalString | null;
+  /** Sum of available quantity over usable offers */
+  totalAvailable: DecimalString | null;
+  /** How many purchase lines include this product (popularity) */
+  purchaseCount: number;
   priceUpdatedAt: string | null;
+}
+
+export interface BestOfferDto extends OfferDto {
+  productImageUrl: string | null;
+  categorySlug: CategorySlug;
+  /** Average price of usable offers for the product */
+  marketAvgPrice: DecimalString;
+  /** How much cheaper than the average, % (positive = cheaper) */
+  belowAvgPercent: number;
+  supplierRating: DecimalString | null;
+}
+
+export interface AssistantStatusDto {
+  engine: 'rule-based' | 'gemini';
+  llmConfigured: boolean;
+  note: string;
 }
 
 export interface ProductDetailDto extends ProductSummaryDto {
@@ -311,11 +334,41 @@ export interface SavingsAnalyticsDto {
   disclaimer: string;
 }
 
+export type PriceAlertKind = 'PRICE_UP' | 'PRICE_DOWN' | 'STALE_PRICE' | 'OFFER_EXPIRED';
+
+export interface PriceAlertDto {
+  /** Stable id: kind + offer + date, used for read state on the client */
+  id: string;
+  kind: PriceAlertKind;
+  productId: string;
+  productName: string;
+  supplierId: string;
+  supplierName: string;
+  unit: Unit;
+  previousPrice: DecimalString | null;
+  currentPrice: DecimalString;
+  changePercent: number | null;
+  at: string;
+  /** Product is in the user's basket or past purchases */
+  relevant: boolean;
+  /** After this change the offer is the cheapest usable one for the product */
+  isBestPrice: boolean;
+  message: string;
+  isDemo: boolean;
+}
+
+export interface PriceAlertsDto {
+  items: PriceAlertDto[];
+  minPercent: number;
+  periodDays: number;
+  disclaimer: string;
+}
+
 export interface AssistantReplyDto {
   intent: string;
   answer: string;
   facts: { label: string; value: string }[];
   links: { label: string; to: string }[];
   dataSufficient: boolean;
-  engine: 'rule-based';
+  engine: 'rule-based' | 'gemini';
 }
